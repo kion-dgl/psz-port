@@ -1086,10 +1086,14 @@ static func _clean_utf8(buf: PackedByteArray) -> String:
 	var n := buf.size()
 	while i < n:
 		var b0: int = buf[i]
-		if b0 == 0 or b0 == 1:
+		if b0 < 0x20:
+			if b0 == 0x09 or b0 == 0x0A or b0 == 0x0D:
+				clean.append(b0)
 			i += 1
-		elif b0 < 0x80:
+		elif b0 < 0x7F:
 			clean.append(b0)
+			i += 1
+		elif b0 == 0x7F:
 			i += 1
 		elif b0 >= 0xC2 and b0 <= 0xDF and i + 1 < n and (buf[i + 1] & 0xC0) == 0x80:
 			clean.append(b0)

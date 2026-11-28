@@ -32,10 +32,10 @@ jobs:
       - name: Import Project Resources
         run: /tmp/godot --headless --path . --import --quit
 
-      - name: Check All GDScript Files
+      - name: Check All GDScript & Scene Files
         run: |
-          shopt -s globstar nullglob
-          for f in scripts/**/*.gd tests/*.gd; do
-            echo "Checking $f"
-            /tmp/godot --headless --path . --check-only --script "res://$f"
-          done
+          /tmp/godot --headless --path . res://tests/verify_syntax.tscn 2>&1 | tee /tmp/ci_syntax.log
+          if grep -qE "SCRIPT ERROR:|Parse Error:|SYNTAX_FAIL" /tmp/ci_syntax.log || ! grep -q "SYNTAX_PASS" /tmp/ci_syntax.log; then
+            echo "ERROR: Script/scene validation failed!"
+            exit 1
+          fi

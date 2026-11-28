@@ -174,9 +174,9 @@ func _build_tentacle_channels() -> void:
 			wrap.visible = false
 			var inst := st_pack.instantiate()
 			wrap.add_child(inst)
-				_load_anim_player(inst, OCTO_ST_ANIM, "_wat")
-				boss._model_root.add_child(wrap)
-				short_tentacles.append(wrap)
+			_load_anim_player(inst, OCTO_ST_ANIM, "_wat")
+			boss._model_root.add_child(wrap)
+			short_tentacles.append(wrap)
 
 
 func _release_player_restraint(push_out: float = 0.0, fx_path: String = "") -> void:

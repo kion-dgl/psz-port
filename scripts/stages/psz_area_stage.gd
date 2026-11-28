@@ -1529,29 +1529,29 @@ func _spawn_boss_telepipe(center: Vector3) -> void:
 		tp_beam.name = "TelepipeBeam"
 		tp_beam.scale = Vector3(1.15, 1.85, 1.15)
 		var q_tp: Array[Node] = [tp_beam]
-				while not q_tp.is_empty():
-					var cur_tp: Node = q_tp.pop_front()
-					if cur_tp is MeshInstance3D:
-						var mi_tp := cur_tp as MeshInstance3D
-						mi_tp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-						if mi_tp.mesh != null:
-							for s_tp in range(mi_tp.mesh.get_surface_count()):
-								var bmat := mi_tp.get_active_material(s_tp)
-								if bmat is BaseMaterial3D:
-									var tmat := (bmat as BaseMaterial3D).duplicate() as BaseMaterial3D
-									tmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-									tmat.cull_mode = BaseMaterial3D.CULL_DISABLED
-									tmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-									tmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-									tmat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-									tmat.albedo_color = Color(0.55, 0.95, 1.0, 0.92)
-									mi_tp.set_surface_override_material(s_tp, tmat)
-					for ch_tp in cur_tp.get_children():
-						q_tp.append(ch_tp)
-				_exit_portal.add_child(tp_beam)
-				var tp_uv := PSZStageUVAnimator.attach_effect(tp_beam, "ef_com_tlp")
-				if tp_uv != null:
-					tp_uv.configure_beam_material("0001", true)
+		while not q_tp.is_empty():
+			var cur_tp: Node = q_tp.pop_front()
+			if cur_tp is MeshInstance3D:
+				var mi_tp := cur_tp as MeshInstance3D
+				mi_tp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				if mi_tp.mesh != null:
+					for s_tp in range(mi_tp.mesh.get_surface_count()):
+						var bmat := mi_tp.get_active_material(s_tp)
+						if bmat is BaseMaterial3D:
+							var tmat := (bmat as BaseMaterial3D).duplicate() as BaseMaterial3D
+							tmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+							tmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+							tmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+							tmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+							tmat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+							tmat.albedo_color = Color(0.55, 0.95, 1.0, 0.92)
+							mi_tp.set_surface_override_material(s_tp, tmat)
+			for ch_tp in cur_tp.get_children():
+				q_tp.append(ch_tp)
+		_exit_portal.add_child(tp_beam)
+		var tp_uv := PSZStageUVAnimator.attach_effect(tp_beam, "ef_com_tlp")
+		if tp_uv != null:
+			tp_uv.configure_beam_material("0001", true)
 	var ring_mi := MeshInstance3D.new()
 	ring_mi.name = "TelepipeFloorRing"
 	ring_mi.position = Vector3(0.0, 0.04, 0.0)

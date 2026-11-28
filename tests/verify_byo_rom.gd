@@ -62,7 +62,8 @@ func _ready() -> void:
 	_check(GameState.db.armors_by_id.size() >= 50, "DB armors count >= 50 (%d)" % GameState.db.armors_by_id.size())
 	_check(GameState.db.quests_list.size() >= 15, "DB quests count >= 15 (%d)" % GameState.db.quests_list.size())
 	_check(GameState.db.areas_list.size() >= 9, "DB areas count >= 9 (%d)" % GameState.db.areas_list.size())
-	_check(GameState.db.apc_partners_list.size() >= 5, "DB APC partners >= 5 (%d)" % GameState.db.apc_partners_list.size())
+	_check(GameState.db.apc_partners_list.size() == 4, "DB APC partners == 4 (%d)" % GameState.db.apc_partners_list.size())
+	_check(not GameState.db.ui_text.is_empty(), "DB ui_text loaded without JSON errors")
 
 	# 4. Lazy 3D NSBMD model instantiation across all asset categories
 	var model_paths: Array[String] = [

@@ -265,7 +265,7 @@ func _spawn_district_entities(room_id: String) -> void:
 					var binst := bps.instantiate()
 					bn.add_child(binst)
 					PSZModManager.apply_3d_overrides(binst, CITY_BIRD_GLB)
-						_props_root.add_child(bn)
+					_props_root.add_child(bn)
 
 		"s00e_sa2":
 			# Exact 1:1 placements & story progress gates from set/00/e/sa2/s00e_sa2_c.rel!
