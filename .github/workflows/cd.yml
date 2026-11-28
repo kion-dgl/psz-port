@@ -1,0 +1,229 @@
+name: CD — Build Desktop, Android & Deploy Web
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      create_release:
+        description: "Publish GitHub Release with Desktop & Android builds"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+env:
+  GODOT_VER: "4.7.2-stable"
+  TEMPLATES_VER: "4.7.2.stable"
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Leak & Clean-Room Repository Guard
+        run: |
+          if [ -d assets ] || [ -d data ] || [ -d mods ]; then
+            echo "ERROR: Forbidden asset/data/mods directory present!"
+            exit 1
+          fi
+          if find . -maxdepth 4 -not -path './.git/*' \( -name '*.nds' -o -name '*.glb' -o -name '*.gltf' -o -name '*.wav' -o -name '*.mp3' -o -name '*.ogg' \) | grep -q .; then
+            echo "ERROR: Binary ROM/model/audio artifact found!"
+            exit 1
+          fi
+
+      - name: Cache Godot Linux Binary
+        id: cache_godot_bin
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/godot-bin
+          key: godot-bin-${{ env.GODOT_VER }}
+
+      - name: Install Godot Headless Binary
+        run: |
+          mkdir -p ~/.cache/godot-bin
+          if [ ! -x ~/.cache/godot-bin/godot ]; then
+            curl -fsSL -o /tmp/godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VER}/Godot_v${GODOT_VER}_linux.x86_64.zip"
+            unzip -q -o /tmp/godot.zip -d /tmp/godot_unzip
+            mv "/tmp/godot_unzip/Godot_v${GODOT_VER}_linux.x86_64" ~/.cache/godot-bin/godot
+            chmod +x ~/.cache/godot-bin/godot
+          fi
+
+      - name: Import & Verify All Scripts and Scenes
+        run: |
+          ~/.cache/godot-bin/godot --headless --path . --import --quit
+          ~/.cache/godot-bin/godot --headless --path . res://tests/verify_syntax.tscn 2>&1 | tee /tmp/cd_syntax.log
+          if grep -qE "SCRIPT ERROR:|Parse Error:|SYNTAX_FAIL" /tmp/cd_syntax.log || ! grep -q "SYNTAX_PASS" /tmp/cd_syntax.log; then
+            echo "ERROR: Script/scene validation failed!"
+            exit 1
+          fi
+
+  build:
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Java 17 (Android Signing)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Cache Godot Binary & Export Templates
+        id: cache_godot_full
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/godot-bin
+            ~/.local/share/godot/export_templates/${{ env.TEMPLATES_VER }}
+          key: godot-full-${{ env.GODOT_VER }}
+
+      - name: Install Godot & Official Export Templates
+        run: |
+          mkdir -p ~/.cache/godot-bin "$HOME/.local/share/godot/export_templates/${TEMPLATES_VER}"
+          if [ ! -x ~/.cache/godot-bin/godot ]; then
+            curl -fsSL -o /tmp/godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VER}/Godot_v${GODOT_VER}_linux.x86_64.zip"
+            unzip -q -o /tmp/godot.zip -d /tmp/godot_unzip
+            mv "/tmp/godot_unzip/Godot_v${GODOT_VER}_linux.x86_64" ~/.cache/godot-bin/godot
+            chmod +x ~/.cache/godot-bin/godot
+          fi
+          if [ ! -f "$HOME/.local/share/godot/export_templates/${TEMPLATES_VER}/version.txt" ]; then
+            curl -fsSL -o /tmp/templates.tpz "https://github.com/godotengine/godot/releases/download/${GODOT_VER}/Godot_v${GODOT_VER}_export_templates.tpz"
+            unzip -q -o /tmp/templates.tpz -d /tmp/tpl_unzip
+            mv /tmp/tpl_unzip/templates/* "$HOME/.local/share/godot/export_templates/${TEMPLATES_VER}/"
+            rm -rf /tmp/templates.tpz /tmp/tpl_unzip
+          fi
+
+      - name: Configure Godot Android SDK & Signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_USER: ${{ secrets.ANDROID_KEYSTORE_USER }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+        run: |
+          ANDROID_SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          mkdir -p "$HOME/.android" "$HOME/.config/godot"
+          keytool -genkey -v -keystore "$HOME/.android/debug.keystore" \
+            -storepass android -alias androiddebugkey -keypass android \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1 || true
+
+          printf '%s\n' \
+            '[gd_resource type="EditorSettings" format=3]' \
+            '' \
+            '[resource]' \
+            "export/android/android_sdk_path = \"${ANDROID_SDK}\"" \
+            "export/android/java_sdk_path = \"${JAVA_HOME}\"" \
+            "export/android/debug_keystore = \"${HOME}/.android/debug.keystore\"" \
+            'export/android/debug_keystore_user = "androiddebugkey"' \
+            'export/android/debug_keystore_pass = "android"' \
+            > "$HOME/.config/godot/editor_settings-4.7.tres"
+
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            echo "${ANDROID_KEYSTORE_BASE64}" | base64 -d > "$HOME/.android/release.keystore"
+            sed -i \
+              -e "s|keystore/release=\"\"|keystore/release=\"${HOME}/.android/release.keystore\"|" \
+              -e "s|keystore/release_user=\"\"|keystore/release_user=\"${ANDROID_KEYSTORE_USER}\"|" \
+              -e "s|keystore/release_password=\"\"|keystore/release_password=\"${ANDROID_KEYSTORE_PASS}\"|" \
+              export_presets.cfg || true
+          fi
+
+      - name: Import Project Resources
+        run: ~/.cache/godot-bin/godot --headless --path . --import --quit
+
+      - name: Export Web, Linux, Windows, macOS, and Android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          GODOT="$HOME/.cache/godot-bin/godot"
+          mkdir -p build/web build/linux build/windows build/macos build/android dist
+
+          echo "==> Exporting Web..."
+          "$GODOT" --headless --path . --export-release "Web" build/web/index.html
+          touch build/web/.nojekyll
+
+          echo "==> Exporting Linux x86_64..."
+          "$GODOT" --headless --path . --export-release "Linux" build/linux/psz-port.x86_64
+          (cd build/linux && zip -r ../../dist/psz-port-linux-x86_64.zip .)
+
+          echo "==> Exporting Windows x86_64..."
+          "$GODOT" --headless --path . --export-release "Windows Desktop" build/windows/psz-port.exe
+          (cd build/windows && zip -r ../../dist/psz-port-windows-x86_64.zip .)
+
+          echo "==> Exporting macOS Universal..."
+          "$GODOT" --headless --path . --export-release "macOS" build/macos/psz-port-macos.zip
+          cp build/macos/psz-port-macos.zip dist/psz-port-macos-universal.zip
+
+          echo "==> Exporting Android arm64..."
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            "$GODOT" --headless --path . --export-release "Android" build/android/psz-port.apk
+          else
+            "$GODOT" --headless --path . --export-debug "Android" build/android/psz-port.apk
+          fi
+          cp build/android/psz-port.apk dist/psz-port-android-arm64.apk
+
+          echo "==> Build outputs:"
+          ls -lh build/web/index.html dist/
+          for f in build/web/index.html build/web/index.pck build/web/index.wasm dist/psz-port-linux-x86_64.zip dist/psz-port-windows-x86_64.zip dist/psz-port-macos-universal.zip dist/psz-port-android-arm64.apk; do
+            test -s "$f"
+          done
+
+      - name: Upload Desktop & Android Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: psz-port-builds
+          path: dist/*
+          retention-days: 30
+
+      - name: Setup GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Web Build to Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+  deploy_web:
+    needs: build
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release == true)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: psz-port-builds
+          path: dist
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if ! [[ "$TAG" == v* ]]; then
+            TAG="build-${GITHUB_RUN_NUMBER}"
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --title "PSZ Port ${TAG}" --generate-notes
+          fi

@@ -30,10 +30,16 @@ On first launch (`res://scenes/frontend/rom_setup.tscn`), select or drag-and-dro
 - **Menu / Start:** `Esc` / `P` / Start button
 - **Toggle Widescreen (1280x720) / Classic DS Dual-Screen:** `F2`
 
-## Web & Android Builds
+## Play Online / Prebuilt Downloads (GitHub Actions CD)
+
+- **Web (GitHub Pages):** Play directly in a modern browser at **https://kion-dgl.github.io/psz-port/** (automatically deployed from `main`). Supply your own `.nds` ROM via the in-browser file picker; it streams cleanly to browser IndexedDB.
+- **Desktop & Android CI Artifacts:** Every push to `main` builds Linux (`x86_64`), Windows (`x86_64`), macOS (`universal`), and Android (`arm64-v8a` APK) artifacts in GitHub Actions (`CD — Build Desktop, Android & Deploy Web`).
+- **Tagged GitHub Releases:** Pushing a `v*` tag (e.g. `git tag v0.1.0 && git push --tags`) or dispatching CD with `create_release=true` publishes a GitHub Release with all Desktop archives and the Android APK attached.
+
+## Local Web & Native Builds
 
 - **Web:** Run `./tools/build_web.sh` (requires Godot Web export templates), then `python3 tools/serve_web.py` and open `http://127.0.0.1:8080/`. The ROM setup screen includes a chunked HTML5 file picker that streams the `.nds` ROM directly to IndexedDB `user://rom/psz.nds`.
-- **Android:** Export using the bundled `Android` preset in `export_presets.cfg`.
+- **Desktop / Android:** Export using the `Linux`, `Windows Desktop`, `macOS`, or `Android` presets in `export_presets.cfg`.
 
 ## Verification (Requires Your Own ROM)
 
@@ -43,7 +49,5 @@ PSZ_TEST_ROM=/path/to/psz-usa.nds godot --headless --path . res://tests/verify_b
 
 Syntax check without a ROM:
 ```bash
-for f in scripts/**/*.gd tests/*.gd; do
-  godot --headless --path . --check-only --script "res://$f"
-done
+godot --headless --path . res://tests/verify_syntax.tscn
 ```
