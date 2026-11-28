@@ -1,0 +1,15 @@
+shader_type spatial;
+render_mode cull_disabled, diffuse_lambert, specular_disabled;
+
+uniform sampler2D albedo_tex : source_color, filter_nearest, repeat_enable;
+uniform vec4 tint_color : source_color = vec4(1.0, 1.0, 1.0, 1.0);
+uniform float unshaded_mix : hint_range(0.0, 1.0) = 0.28;
+
+void fragment() {
+	vec4 tex = texture(albedo_tex, UV);
+	vec3 col = tex.rgb * COLOR.rgb * tint_color.rgb;
+	ALBEDO = col;
+	EMISSION = col * unshaded_mix;
+	ROUGHNESS = 1.0;
+	METALLIC = 0.0;
+}

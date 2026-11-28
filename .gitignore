@@ -1,0 +1,22 @@
+# Godot build & import caches
+.godot/
+build/
+
+# User-supplied ROMs & extracted game assets must never be committed
+assets/
+data/
+mods/
+*.nds
+*.srl
+*.gba
+*.glb
+*.gltf
+*.wav
+*.mp3
+*.ogg
+
+# OS / Python
+.DS_Store
+.venv/
+__pycache__/
+*.pyc

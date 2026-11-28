@@ -1,0 +1,41 @@
+name: CI — Clean-Room Syntax & Leak Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Leak & Clean-Room Repository Guard
+        run: |
+          if [ -d assets ] || [ -d data ] || [ -d mods ]; then
+            echo "ERROR: Forbidden asset/data/mods directory present!"
+            exit 1
+          fi
+          if find . -maxdepth 4 -not -path './.git/*' \( -name '*.nds' -o -name '*.glb' -o -name '*.gltf' -o -name '*.wav' -o -name '*.mp3' -o -name '*.ogg' \) | grep -q .; then
+            echo "ERROR: Binary ROM/model/audio artifact found!"
+            exit 1
+          fi
+
+      - name: Download Godot 4.7.2 Stable
+        run: |
+          curl -fsSL -o godot.zip https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip
+          unzip -q godot.zip
+          mv Godot_v4.7.2-stable_linux.x86_64 /tmp/godot
+          chmod +x /tmp/godot
+
+      - name: Import Project Resources
+        run: /tmp/godot --headless --path . --import --quit
+
+      - name: Check All GDScript Files
+        run: |
+          shopt -s globstar nullglob
+          for f in scripts/**/*.gd tests/*.gd; do
+            echo "Checking $f"
+            /tmp/godot --headless --path . --check-only --script "res://$f"
+          done
